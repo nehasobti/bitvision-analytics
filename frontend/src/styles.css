@@ -229,6 +229,10 @@ select {
 .budget-table tr.editing input { padding: 4px 6px; }
 .budget-table tr.editing td.num input { text-align: right; min-width: 80px; }
 .budget-table .cell-unit { display: inline-flex; align-items: center; gap: 4px; }
+.budget-offer-actions { margin-top: 12px; }
+.budget-offer { margin-top: 20px; }
+.budget-markup-modal { width: min(420px, 100%); margin-top: 15vh; display: flex; flex-direction: column; gap: 14px; }
+.budget-markup-modal label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
 
 .muted { color: var(--muted); font-size: 13px; }
 .error { color: var(--error); font-size: 13px; }

@@ -84,8 +84,28 @@ export default function Budget() {
   useEffect(() => {
     setBudget(null);
     setDraft(null);
+    setMarkup(null);
+    setMarkupOpen(false);
     if (tenderId !== null) budgetApi.get(tenderId).then(show).catch(fail);
   }, [tenderId]);
+
+  // "Genera tabella offerta": markup % asked in a modal, then the offer table is shown.
+  const [markup, setMarkup] = useState<number | null>(null);
+  const [markupOpen, setMarkupOpen] = useState(false);
+  const [markupInput, setMarkupInput] = useState("");
+
+  const openMarkup = () => {
+    setMarkupInput(markup?.toString() ?? "");
+    setMarkupOpen(true);
+  };
+
+  const confirmMarkup = (e: FormEvent) => {
+    e.preventDefault();
+    const value = num(markupInput);
+    if (value === null || Number.isNaN(value) || value < 0) return;
+    setMarkup(value);
+    setMarkupOpen(false);
+  };
 
   const saveSafety = () => {
     if (tenderId === null || !budget) return;
@@ -142,6 +162,16 @@ export default function Budget() {
   };
 
   const lines = budget?.lines ?? [];
+
+  // Offer rows: the markup goes on the Tariffa (Prezzo unitario) of "A unità di misura" rows,
+  // and on the Totale of "A cottimo" and "Percentuale" rows. Recalculated whenever the budget changes.
+  const factor = 1 + (markup ?? 0) / 100;
+  const offerRows = lines.map((line) => {
+    const rate = line.kind === "unit" && line.unit_price !== null ? line.unit_price * factor : null;
+    const total = rate !== null && line.quantity !== null ? rate * line.quantity : line.total === null ? null : line.total * factor;
+    return { line, rate, total };
+  });
+  const offerTotal = offerRows.reduce((sum, r) => sum + (r.total ?? 0), 0);
   const editingId = draft?.id ?? null; // row edited in the table, if any
   const otherLines = lines.filter((l) => l.id !== editingId);
 
@@ -403,7 +433,77 @@ export default function Budget() {
               )}
             </table>
           </div>
+
+          <div className="actions budget-offer-actions">
+            <button type="button" className="primary" disabled={lines.length === 0} onClick={openMarkup}>
+              {t("budget.generate_offer")}
+            </button>
+          </div>
+
+          {markup !== null && lines.length > 0 && (
+            <div className="budget-offer">
+              <div className="panel-header">
+                <h2>{t("budget.offer_title")} · {t("budget.offer_markup", { pct: decimal.format(markup) })}</h2>
+                <div className="actions">
+                  <button type="button" onClick={openMarkup}>{t("budget.change_markup")}</button>
+                  <button type="button" onClick={() => setMarkup(null)}>{t("budget.close")}</button>
+                </div>
+              </div>
+              <div className="table-scroll">
+                <table className="mining-table budget-table">
+                  <thead>
+                    <tr>
+                      <th>{t("budget.col_task")}</th>
+                      <th className="num">{t("budget.col_quantity")}</th>
+                      <th className="num">{t("budget.col_rate")}</th>
+                      <th className="num">{t("budget.col_total")}</th>
+                      <th>{t("budget.col_note")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {offerRows.map(({ line, rate, total }) => (
+                      <tr key={line.id}>
+                        <td>{line.task}</td>
+                        <td className="num">{quantityCell(line)}</td>
+                        <td className="num">{rate === null ? "" : format.money(rate)}</td>
+                        <td className="num">{format.money(total)}</td>
+                        <td>{line.note}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3}><strong>{t("budget.total")}</strong></td>
+                      <td className="num"><strong>{format.money(offerTotal)}</strong></td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          )}
         </>
+      )}
+
+      {markupOpen && (
+        <div className="modal-backdrop" onClick={() => setMarkupOpen(false)}>
+          <form
+            className="panel modal budget-markup-modal"
+            onSubmit={confirmMarkup}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => { if (e.key === "Escape") setMarkupOpen(false); }}
+          >
+            <h2>{t("budget.generate_offer")}</h2>
+            <label>
+              <span>{t("budget.markup_prompt")}</span>
+              <input required autoFocus type="number" min={0} step="any" value={markupInput} onChange={(e) => setMarkupInput(e.target.value)} />
+            </label>
+            <div className="actions">
+              <button type="submit" className="primary">{t("budget.confirm")}</button>
+              <button type="button" onClick={() => setMarkupOpen(false)}>{t("budget.cancel")}</button>
+            </div>
+          </form>
+        </div>
       )}
     </section>
   );
