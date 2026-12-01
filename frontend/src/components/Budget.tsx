@@ -86,6 +86,7 @@ export default function Budget() {
     setDraft(null);
     setMarkup(null);
     setMarkupOpen(false);
+    setOfferOrder([]);
     if (tenderId !== null) budgetApi.get(tenderId).then(show).catch(fail);
   }, [tenderId]);
 
@@ -93,6 +94,10 @@ export default function Budget() {
   const [markup, setMarkup] = useState<number | null>(null);
   const [markupOpen, setMarkupOpen] = useState(false);
   const [markupInput, setMarkupInput] = useState("");
+  // Row order of the offer table (line ids), independent of the budget table.
+  const [offerOrder, setOfferOrder] = useState<number[]>([]);
+  const [offerDrag, setOfferDrag] = useState<number | null>(null);
+  const [offerOver, setOfferOver] = useState<number | null>(null);
 
   const openMarkup = () => {
     setMarkupInput(markup?.toString() ?? "");
@@ -166,7 +171,29 @@ export default function Budget() {
   // Offer rows: the markup goes on the Tariffa (Prezzo unitario) of "A unità di misura" rows,
   // and on the Totale of "A cottimo" and "Percentuale" rows. Recalculated whenever the budget changes.
   const factor = 1 + (markup ?? 0) / 100;
-  const offerRows = lines.map((line) => {
+  // Offer order: rows already placed by the user first, then new budget rows in budget order.
+  const byId = new Map(lines.map((l) => [l.id, l]));
+  const offerLines = [
+    ...offerOrder.map((id) => byId.get(id)).filter((l): l is BudgetLine => l !== undefined),
+    ...lines.filter((l) => !offerOrder.includes(l.id)),
+  ];
+  const moveOffer = (from: number, to: number) => {
+    if (from === to) return;
+    const ids = offerLines.map((l) => l.id);
+    const [moved] = ids.splice(from, 1);
+    ids.splice(to, 0, moved);
+    setOfferOrder(ids);
+  };
+  const endOfferDrag = () => {
+    setOfferDrag(null);
+    setOfferOver(null);
+  };
+  const offerDropClass = (index: number) => {
+    if (offerDrag === null || offerOver !== index || offerDrag === index) return "";
+    return index < offerDrag ? "drop-before" : "drop-after";
+  };
+
+  const offerRows = offerLines.map((line) => {
     const rate = line.kind === "unit" && line.unit_price !== null ? line.unit_price * factor : null;
     const total = rate !== null && line.quantity !== null ? rate * line.quantity : line.total === null ? null : line.total * factor;
     return { line, rate, total };
@@ -446,36 +473,69 @@ export default function Budget() {
                 <h2>{t("budget.offer_title")} · {t("budget.offer_markup", { pct: decimal.format(markup) })}</h2>
                 <div className="actions">
                   <button type="button" onClick={openMarkup}>{t("budget.change_markup")}</button>
-                  <button type="button" onClick={() => setMarkup(null)}>{t("budget.close")}</button>
+                  <button type="button" onClick={() => { setMarkup(null); setOfferOrder([]); }}>{t("budget.close")}</button>
                 </div>
               </div>
               <div className="table-scroll">
                 <table className="mining-table budget-table">
                   <thead>
                     <tr>
+                      <th />
                       <th>{t("budget.col_task")}</th>
                       <th className="num">{t("budget.col_quantity")}</th>
                       <th className="num">{t("budget.col_rate")}</th>
                       <th className="num">{t("budget.col_total")}</th>
                       <th>{t("budget.col_note")}</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
-                    {offerRows.map(({ line, rate, total }) => (
-                      <tr key={line.id}>
-                        <td>{line.task}</td>
+                    {offerRows.map(({ line, rate, total }, index) => (
+                      <tr
+                        key={line.id}
+                        draggable
+                        className={`${offerDrag === index ? "dragging" : ""} ${offerDropClass(index)}`}
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = "move";
+                          e.dataTransfer.setData("text/plain", String(line.id)); // required by Firefox
+                          setOfferDrag(index);
+                        }}
+                        onDragOver={(e) => {
+                          if (offerDrag === null) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = "move";
+                          if (offerOver !== index) setOfferOver(index);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (offerDrag !== null) moveOffer(offerDrag, index);
+                          endOfferDrag();
+                        }}
+                        onDragEnd={endOfferDrag}
+                      >
+                        <td className="drag-handle" title={t("budget.drag")}>⠿</td>
+                        <td>
+                          {line.task}
+                          {line.kind === "percentage" && (
+                            <span className="muted"> · {t("budget.percent_of", { pct: decimal.format(line.quantity ?? 0), tasks: taskNames(line.refs) || "—" })}</span>
+                          )}
+                        </td>
                         <td className="num">{quantityCell(line)}</td>
                         <td className="num">{rate === null ? "" : format.money(rate)}</td>
                         <td className="num">{format.money(total)}</td>
                         <td>{line.note}</td>
+                        <td className="row-actions">
+                          <button type="button" title={t("budget.move_up")} disabled={index === 0} onClick={() => moveOffer(index, index - 1)}>↑</button>
+                          <button type="button" title={t("budget.move_down")} disabled={index === offerRows.length - 1} onClick={() => moveOffer(index, index + 1)}>↓</button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan={3}><strong>{t("budget.total")}</strong></td>
+                      <td colSpan={4}><strong>{t("budget.total")}</strong></td>
                       <td className="num"><strong>{format.money(offerTotal)}</strong></td>
-                      <td />
+                      <td colSpan={2} />
                     </tr>
                   </tfoot>
                 </table>
