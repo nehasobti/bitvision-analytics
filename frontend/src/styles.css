@@ -232,6 +232,13 @@ select {
 .budget-offer-actions { margin-top: 12px; }
 .budget-offer { margin-top: 20px; }
 .budget-markup-modal { width: min(420px, 100%); margin-top: 15vh; display: flex; flex-direction: column; gap: 14px; }
+.budget-params { margin-top: 24px; }
+.budget-params h3 { font-size: 14px; margin: 0 0 8px; color: var(--primary); }
+.formula-input { font-family: ui-monospace, Consolas, monospace; }
+.formula-help { width: 100%; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 12px; font-size: 12px; font-weight: 600; }
+.formula-help .chip { padding: 4px 10px; font-size: 12px; font-weight: 400; }
+.formula-help .formula-op { min-width: 34px; justify-content: center; font-family: ui-monospace, Consolas, monospace; font-weight: 700; }
+.formula-preview { width: 100%; font-size: 13px; min-height: 18px; }
 .budget-markup-modal label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; }
 
 .muted { color: var(--muted); font-size: 13px; }

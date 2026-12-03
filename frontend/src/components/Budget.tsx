@@ -1,6 +1,7 @@
 import { FormEvent, KeyboardEvent, useEffect, useState } from "react";
 import { api, budgetApi, format, type Azienda, type Budget as BudgetData, type BudgetKind, type BudgetLine, type BudgetTender } from "../api";
 import { useT } from "../i18n";
+import OfferParams, { type OfferParam } from "./OfferParams";
 
 const KINDS: BudgetKind[] = ["unit", "lump_sum", "percentage"];
 const decimal = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 4 });
@@ -87,6 +88,7 @@ export default function Budget() {
     setMarkup(null);
     setMarkupOpen(false);
     setOfferOrder([]);
+    setParams([]);
     if (tenderId !== null) budgetApi.get(tenderId).then(show).catch(fail);
   }, [tenderId]);
 
@@ -98,6 +100,8 @@ export default function Budget() {
   const [offerOrder, setOfferOrder] = useState<number[]>([]);
   const [offerDrag, setOfferDrag] = useState<number | null>(null);
   const [offerOver, setOfferOver] = useState<number | null>(null);
+  // Parameters calculated with formulas on the offer table totals (kept when the offer table is closed).
+  const [params, setParams] = useState<OfferParam[]>([]);
 
   const openMarkup = () => {
     setMarkupInput(markup?.toString() ?? "");
@@ -540,6 +544,12 @@ export default function Budget() {
                   </tfoot>
                 </table>
               </div>
+              <OfferParams
+                rows={offerRows.map(({ line, total }) => ({ task: line.task, total }))}
+                grandTotal={offerTotal}
+                params={params}
+                setParams={setParams}
+              />
             </div>
           )}
         </>
