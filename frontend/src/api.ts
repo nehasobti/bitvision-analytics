@@ -212,11 +212,19 @@ export interface BudgetTender {
   contracting_authority: string | null;
 }
 
+// Saved "Tabella offerta": markup (null = table closed), row order and formula parameters.
+export interface BudgetOffer {
+  markup: number | null;
+  order: number[];
+  params: { name: string; formula: string }[];
+}
+
 export interface Budget {
   tender: BudgetTender;
   safety_costs: number | null;
   lines: BudgetLine[];
   lines_total: number;
+  offer: BudgetOffer;
 }
 
 export const budgetApi = {
@@ -227,6 +235,7 @@ export const budgetApi = {
   updateLine: (tenderId: number, id: number, line: BudgetLineIn) => send<Budget>("PUT", `/api/budget/${tenderId}/lines/${id}`, line),
   deleteLine: (tenderId: number, id: number) => request<Budget>(`/api/budget/${tenderId}/lines/${id}`, { method: "DELETE" }),
   reorder: (tenderId: number, ids: number[]) => send<Budget>("PUT", `/api/budget/${tenderId}/lines/order`, { ids }),
+  saveOffer: (tenderId: number, offer: BudgetOffer) => send<void>("PUT", `/api/budget/${tenderId}/offer`, offer),
 };
 
 export const api = {

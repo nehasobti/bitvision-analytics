@@ -205,6 +205,13 @@ def set_safety_costs(tender_id: int, body: SafetyCostsIn):
     return get_budget(tender_id)
 
 
+@router.put("/budget/{tender_id}/offer", status_code=204)
+def save_budget_offer(tender_id: int, body: budget_service.OfferIn):
+    """Saves the offer table: markup, row order and formula parameters."""
+    _budget_tender(tender_id)
+    budget_service.save_offer(tender_id, body)
+
+
 def _budget_change(action, *args):
     try:
         action(*args)

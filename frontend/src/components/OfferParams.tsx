@@ -18,7 +18,7 @@ interface Props {
 type Result = { value: number; error?: undefined } | { value?: undefined; error: string };
 
 const number = new Intl.NumberFormat("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
-const OPERATORS = ["+", "-", "*", "/", "(", ")"];
+const OPERATORS = ["+", "-", "*", "/", "%", "(", ")"];
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 // Parameters below the offer table: a name and an Excel-like formula on the Totale amounts.

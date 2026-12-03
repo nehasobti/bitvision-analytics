@@ -49,7 +49,30 @@ budget_lines = Table(
     Column("refs", Text),  # JSON list of line ids summed by a percentage row
 )
 
+# "Tabella offerta" of a tender: markup (None = table closed), row order and formula parameters.
+budget_offers = Table(
+    "budget_offers",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("tender_id", Integer, nullable=False, unique=True),
+    Column("markup", Float),  # Percentuale di ricarico
+    Column("line_order", Text),  # JSON list of line ids, order of the offer table
+    Column("params", Text),  # JSON list of {"name", "formula"}
+    Column("updated_at", DateTime, nullable=False),
+)
+
 create_tables(metadata)
+
+
+class OfferParamIn(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    formula: str = Field(min_length=1, max_length=2000)
+
+
+class OfferIn(BaseModel):
+    markup: float | None = Field(None, ge=0)
+    order: list[int] = []
+    params: list[OfferParamIn] = []
 
 
 class BudgetLineIn(BaseModel):
@@ -141,6 +164,7 @@ def get_budget(tender_id: int) -> dict:
     with store.connect() as conn:
         row = conn.execute(select(budgets).where(budgets.c.tender_id == tender_id)).first()
         lines = _lines(conn, row.id if row else None)
+        offer = conn.execute(select(budget_offers).where(budget_offers.c.tender_id == tender_id)).first()
     totals = compute_totals(lines)
     for line in lines:
         line["total"] = totals[line["id"]]
@@ -148,7 +172,27 @@ def get_budget(tender_id: int) -> dict:
         "safety_costs": row.safety_costs if row else None,
         "lines": lines,
         "lines_total": round(sum(t for t in totals.values() if t is not None), 4),
+        "offer": {
+            "markup": offer.markup if offer else None,
+            "order": json.loads(offer.line_order or "[]") if offer else [],
+            "params": json.loads(offer.params or "[]") if offer else [],
+        },
     }
+
+
+def save_offer(tender_id: int, offer: OfferIn) -> None:
+    values = {
+        "markup": offer.markup,
+        "line_order": json.dumps(offer.order),
+        "params": json.dumps([p.model_dump() for p in offer.params]),
+        "updated_at": datetime.now(),
+    }
+    with store.begin() as conn:
+        exists = conn.execute(select(budget_offers.c.id).where(budget_offers.c.tender_id == tender_id)).first()
+        if exists:
+            conn.execute(update(budget_offers).where(budget_offers.c.tender_id == tender_id).values(**values))
+        else:
+            conn.execute(insert(budget_offers).values(tender_id=tender_id, **values))
 
 
 def set_safety_costs(tender_id: int, value: float | None) -> None:

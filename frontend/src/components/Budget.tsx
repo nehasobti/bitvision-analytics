@@ -1,5 +1,5 @@
-import { FormEvent, KeyboardEvent, useEffect, useState } from "react";
-import { api, budgetApi, format, type Azienda, type Budget as BudgetData, type BudgetKind, type BudgetLine, type BudgetTender } from "../api";
+import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
+import { api, budgetApi, format, type Azienda, type Budget as BudgetData, type BudgetKind, type BudgetLine, type BudgetOffer, type BudgetTender } from "../api";
 import { useT } from "../i18n";
 import OfferParams, { type OfferParam } from "./OfferParams";
 
@@ -89,7 +89,18 @@ export default function Budget() {
     setMarkupOpen(false);
     setOfferOrder([]);
     setParams([]);
-    if (tenderId !== null) budgetApi.get(tenderId).then(show).catch(fail);
+    savedOffer.current = null; // nothing is saved until the tender's offer is loaded
+    if (tenderId === null) return;
+    let current = true;
+    budgetApi.get(tenderId).then((data) => {
+      if (!current) return; // another tender was selected meanwhile
+      show(data);
+      setMarkup(data.offer.markup);
+      setOfferOrder(data.offer.order);
+      setParams(data.offer.params.map((p, index) => ({ id: index + 1, ...p })));
+      savedOffer.current = JSON.stringify(data.offer);
+    }).catch(fail);
+    return () => { current = false; };
   }, [tenderId]);
 
   // "Genera tabella offerta": markup % asked in a modal, then the offer table is shown.
@@ -102,6 +113,19 @@ export default function Budget() {
   const [offerOver, setOfferOver] = useState<number | null>(null);
   // Parameters calculated with formulas on the offer table totals (kept when the offer table is closed).
   const [params, setParams] = useState<OfferParam[]>([]);
+  // The offer table (markup, order, parameters) is saved automatically, shortly after each change.
+  const savedOffer = useRef<string | null>(null); // what is saved for this tender; null while loading
+
+  useEffect(() => {
+    if (tenderId === null || savedOffer.current === null) return;
+    const offer: BudgetOffer = { markup, order: offerOrder, params: params.map(({ name, formula }) => ({ name, formula })) };
+    const json = JSON.stringify(offer);
+    if (json === savedOffer.current) return;
+    const timer = setTimeout(() => {
+      budgetApi.saveOffer(tenderId, offer).then(() => { savedOffer.current = json; }).catch(fail);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [tenderId, markup, offerOrder, params]);
 
   const openMarkup = () => {
     setMarkupInput(markup?.toString() ?? "");
@@ -477,7 +501,7 @@ export default function Budget() {
                 <h2>{t("budget.offer_title")} · {t("budget.offer_markup", { pct: decimal.format(markup) })}</h2>
                 <div className="actions">
                   <button type="button" onClick={openMarkup}>{t("budget.change_markup")}</button>
-                  <button type="button" onClick={() => { setMarkup(null); setOfferOrder([]); }}>{t("budget.close")}</button>
+                  <button type="button" onClick={() => setMarkup(null)}>{t("budget.close")}</button>
                 </div>
               </div>
               <div className="table-scroll">

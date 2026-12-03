@@ -1,4 +1,4 @@
-// Excel-like formulas for the offer parameters: numbers, + - * /, round brackets and
+// Excel-like formulas for the offer parameters: numbers, + - * / %, round brackets and
 // references written as [Name] (a task's Totale, the grand total or an earlier parameter).
 // Parsed by hand (no eval), so only these operators are accepted.
 
@@ -42,11 +42,12 @@ export function evaluate(source: string, resolve: Resolve): number {
     let value = factor();
     for (;;) {
       const op = peek();
-      if (op !== "*" && op !== "/") return value;
+      if (op !== "*" && op !== "/" && op !== "%") return value;
       i++;
       const right = factor();
       if (op === "/" && right === 0) throw new FormulaError("div0");
-      value = op === "*" ? value * right : value / right;
+      // a % b = a percent of b (100 % 10 = 10 % 100 = 10)
+      value = op === "*" ? value * right : op === "/" ? value / right : (value * right) / 100;
     }
   };
 
